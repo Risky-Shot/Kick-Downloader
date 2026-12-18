@@ -268,6 +268,11 @@ VOD page link showed `Type: kick_vod`, `Duration: 03:43:16.851`, the title and
 channel; that check used the removed curl fallback. With the current CLI on
 this network, `Inspect` returns `kick_request_blocked` (HTTP 403).
 
+## License
+
+The project is licensed under MIT OR Apache-2.0, at your option. See
+[LICENSE.md](LICENSE.md).
+
 ## Third-party licenses and FFmpeg
 
 `cargo metadata --format-version 1 --locked` listed 207 packages with no
