@@ -85,18 +85,16 @@ pub struct KickProvider {
 }
 
 fn build_http_client(native_tls: bool) -> Result<reqwest::Client> {
-    let mut builder = reqwest::Client::builder()
+    let builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(30))
         .user_agent("kickdl/0.1");
     #[cfg(windows)]
-    {
-        builder = if native_tls {
-            builder.use_native_tls()
-        } else {
-            builder.use_rustls_tls()
-        };
-    }
+    let builder = if native_tls {
+        builder.use_native_tls()
+    } else {
+        builder.use_rustls_tls()
+    };
     #[cfg(not(windows))]
     let _ = native_tls;
     builder
