@@ -519,16 +519,26 @@ async fn serve_media(
             if !state.stall_enabled.load(Ordering::SeqCst) {
                 break;
             }
-            let issued = state
-                .stall_issued
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
-                    if v < threshold {
-                        Some(v + 1)
-                    } else {
-                        None
+            let mut issued = false;
+            let mut current = state.stall_issued.load(Ordering::SeqCst);
+            loop {
+                if current >= threshold {
+                    break;
+                }
+                match state.stall_issued.compare_exchange(
+                    current,
+                    current + 1,
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                ) {
+                    Ok(_) => {
+                        issued = true;
+                        break;
                     }
-                });
-            if issued.is_ok() {
+                    Err(actual) => current = actual,
+                }
+            }
+            if issued {
                 break;
             }
             let mut rx = state.gate.subscribe();
