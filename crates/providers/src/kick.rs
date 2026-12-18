@@ -372,10 +372,24 @@ impl KickProvider {
         request: reqwest::RequestBuilder,
         context: &str,
     ) -> Result<(u16, Value)> {
-        let response = request
-            .send()
-            .await
-            .map_err(|e| AppError::network(format!("{context} failed: {}", redact_error(&e))))?;
+        let retry = request.try_clone();
+        let response = match request.send().await {
+            Ok(response) => response,
+            Err(first) => match retry {
+                Some(retry) => {
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                    retry.send().await.map_err(|e| {
+                        AppError::network(format!("{context} failed: {}", redact_error(&e)))
+                    })?
+                }
+                None => {
+                    return Err(AppError::network(format!(
+                        "{context} failed: {}",
+                        redact_error(&first)
+                    )));
+                }
+            },
+        };
         let status = response.status().as_u16();
         let text = response.text().await.unwrap_or_default();
         let body = serde_json::from_str(&text).unwrap_or(Value::Null);
@@ -632,12 +646,35 @@ fn parse_playback_fallback(
 }
 
 fn redact_error(err: &reqwest::Error) -> String {
+    let mut message = err.to_string();
     if let Some(url) = err.url() {
-        let redacted = redact_url(url.as_str());
-        format!("{err} (url {redacted})")
-    } else {
-        err.to_string()
+        let raw = url.as_str();
+        let redacted = redact_url(raw);
+        if raw != redacted {
+            message = message.replace(raw, &redacted);
+        }
+        let suffix = format!("(url {redacted})");
+        if !message.contains(&suffix) {
+            message = format!("{message} {suffix}");
+        }
     }
+    let mut details: Vec<String> = Vec::new();
+    let mut cause = std::error::Error::source(err);
+    while let Some(err) = cause {
+        let text = err.to_string();
+        if !text.is_empty()
+            && !message.contains(&text)
+            && !details.iter().any(|detail| detail == &text)
+            && !details.iter().any(|detail| text.contains(detail))
+        {
+            details.push(text);
+        }
+        cause = err.source();
+    }
+    if !details.is_empty() {
+        message = format!("{message}: {}", details.join(": "));
+    }
+    message
 }
 
 #[async_trait]
