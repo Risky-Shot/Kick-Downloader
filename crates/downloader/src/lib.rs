@@ -71,11 +71,22 @@ impl HttpClient {
                 Err(e) => attempt.error(e.message),
             }
         });
-        let client = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(60))
             .redirect(redirect_policy)
-            .user_agent("kickdl/0.1")
+            .user_agent("kickdl/0.1");
+        // Match the provider client: Windows native TLS on Windows, Rustls
+        // elsewhere. Do not depend on which backend reqwest picks by default.
+        #[cfg(windows)]
+        {
+            builder = builder.use_native_tls();
+        }
+        #[cfg(not(windows))]
+        {
+            builder = builder.use_rustls_tls();
+        }
+        let client = builder
             .build()
             .map_err(|e| AppError::network(format!("cannot build HTTP client: {e}")))?;
         Ok(Self {

@@ -13,5 +13,8 @@ serde_json.workspace = true
 url.workspace = true
 tokio.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+reqwest = { workspace = true, features = ["native-tls-alpn"] }
+
 [dev-dependencies]
 axum.workspace = true

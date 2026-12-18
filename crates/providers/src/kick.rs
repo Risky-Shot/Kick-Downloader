@@ -81,17 +81,48 @@ impl Default for KickProviderConfig {
 pub struct KickProvider {
     config: KickProviderConfig,
     client: reqwest::Client,
+    fallback_client: reqwest::Client,
+}
+
+fn build_http_client(native_tls: bool) -> Result<reqwest::Client> {
+    let mut builder = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(30))
+        .user_agent("kickdl/0.1");
+    #[cfg(windows)]
+    {
+        builder = if native_tls {
+            builder.use_native_tls()
+        } else {
+            builder.use_rustls_tls()
+        };
+    }
+    #[cfg(not(windows))]
+    let _ = native_tls;
+    builder
+        .build()
+        .map_err(|e| AppError::network(format!("failed to build HTTP client: {e}")))
 }
 
 impl KickProvider {
     pub fn new(config: KickProviderConfig) -> Result<Self> {
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(30))
-            .user_agent("kickdl/0.1")
-            .build()
-            .map_err(|e| AppError::network(format!("failed to build HTTP client: {e}")))?;
-        Ok(Self { config, client })
+        #[cfg(windows)]
+        let (client, fallback_client) = (build_http_client(true)?, build_http_client(false)?);
+        #[cfg(not(windows))]
+        let (client, fallback_client) = (build_http_client(false)?, build_http_client(false)?);
+        Ok(Self::with_clients(config, client, fallback_client))
+    }
+
+    fn with_clients(
+        config: KickProviderConfig,
+        client: reqwest::Client,
+        fallback_client: reqwest::Client,
+    ) -> Self {
+        Self {
+            config,
+            client,
+            fallback_client,
+        }
     }
 
     pub fn config(&self) -> &KickProviderConfig {
@@ -367,28 +398,54 @@ impl KickProvider {
             .await
     }
 
-    async fn send_json_response(
-        &self,
-        request: reqwest::RequestBuilder,
+    async fn send_with_retry<F>(
+        client: &reqwest::Client,
         context: &str,
-    ) -> Result<(u16, Value)> {
+        make_request: &F,
+    ) -> Result<reqwest::Response>
+    where
+        F: Fn(&reqwest::Client) -> reqwest::RequestBuilder,
+    {
+        let request = make_request(client);
         let retry = request.try_clone();
-        let response = match request.send().await {
-            Ok(response) => response,
+        match request.send().await {
+            Ok(response) => Ok(response),
             Err(first) => match retry {
                 Some(retry) => {
                     tokio::time::sleep(Duration::from_millis(400)).await;
-                    retry.send().await.map_err(|e| {
-                        AppError::network(format!("{context} failed: {}", redact_error(&e)))
-                    })?
+                    retry
+                        .send()
+                        .await
+                        .map_err(|e| network_context_error(context, &e))
                 }
-                None => {
-                    return Err(AppError::network(format!(
-                        "{context} failed: {}",
-                        redact_error(&first)
-                    )));
-                }
+                None => Err(network_context_error(context, &first)),
             },
+        }
+    }
+
+    async fn send_json_response<F>(&self, context: &str, make_request: F) -> Result<(u16, Value)>
+    where
+        F: Fn(&reqwest::Client) -> reqwest::RequestBuilder,
+    {
+        let response = match Self::send_with_retry(&self.client, context, &make_request).await {
+            Ok(response) => response,
+            Err(primary) => {
+                match Self::send_with_retry(&self.fallback_client, context, &make_request).await {
+                    Ok(response) => response,
+                    Err(fallback) => {
+                        return Err(AppError::new(
+                            ErrorKind::Network,
+                            "network_error",
+                            format!(
+                                "{}; fallback request failed: {}",
+                                primary.message, fallback.message
+                            ),
+                            fallback.recovery,
+                        )
+                        .retryable(true));
+                    }
+                }
+            }
         };
         let status = response.status().as_u16();
         let text = response.text().await.unwrap_or_default();
@@ -398,8 +455,11 @@ impl KickProvider {
 
     async fn get_json_response(&self, url: &str, context: &str) -> Result<(u16, Value)> {
         validate_remote_url(url, self.config.allow_loopback_http)?;
-        let request = self.client.get(url).header("Accept", "application/json");
-        self.send_json_response(request, context).await
+        let url = url.to_string();
+        self.send_json_response(context, move |client| {
+            client.get(&url).header("Accept", "application/json")
+        })
+        .await
     }
 
     async fn post_json_response(
@@ -409,13 +469,16 @@ impl KickProvider {
         context: &str,
     ) -> Result<(u16, Value)> {
         validate_remote_url(url, self.config.allow_loopback_http)?;
-        let request = self
-            .client
-            .post(url)
-            .header("Accept", "application/json")
-            .header("Content-Type", "application/json")
-            .json(payload);
-        self.send_json_response(request, context).await
+        let url = url.to_string();
+        let payload = payload.clone();
+        self.send_json_response(context, move |client| {
+            client
+                .post(&url)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .json(&payload)
+        })
+        .await
     }
 }
 
@@ -643,6 +706,14 @@ fn parse_playback_fallback(
             page_url: page_url.to_string(),
         },
     })
+}
+
+fn network_context_error(context: &str, err: &reqwest::Error) -> AppError {
+    let mut app = AppError::network(format!("{context} failed: {}", redact_error(err)));
+    if err.is_connect() {
+        app.recovery = "Check the network connection and retry. Kick or a local firewall, antivirus or VPN may have closed the connection.".to_string();
+    }
+    app
 }
 
 fn redact_error(err: &reqwest::Error) -> String {
@@ -977,6 +1048,53 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.code, "kick_request_blocked");
         assert!(err.message.contains("HTTP 403"));
+        handle.abort();
+    }
+
+    #[tokio::test]
+    async fn falls_back_to_second_client_when_primary_fails() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let (base, handle) = start_mock_server().await;
+        let dead_base = {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            drop(listener);
+            format!("http://{addr}")
+        };
+        let primary = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(2))
+            .build()
+            .unwrap();
+        let fallback = reqwest::Client::builder().build().unwrap();
+        let provider = KickProvider::with_clients(loopback_config(&base), primary, fallback);
+
+        let calls = AtomicUsize::new(0);
+        let dead_playback = format!("{dead_base}/api/v1/stream/public-vod/playback");
+        let live_playback = format!("{base}/stream/public-vod/playback");
+        let (status, body) = provider
+            .send_json_response("Fallback test", |client| {
+                let target = if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                    &dead_playback
+                } else {
+                    &live_playback
+                };
+                client
+                    .post(target)
+                    .header("Accept", "application/json")
+                    .header("Content-Type", "application/json")
+                    .json(&json!({}))
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(status, 200);
+        assert_eq!(
+            body.pointer("/video_session/creator_id")
+                .and_then(Value::as_str),
+            Some("101396778")
+        );
+        assert!(calls.load(Ordering::SeqCst) >= 2);
         handle.abort();
     }
 
