@@ -426,11 +426,7 @@ impl ProgressTracker {
         let elapsed = now.duration_since(self.start).as_secs_f64().max(0.001);
         let speed = (bytes as f64 / elapsed) as u64;
         let remaining = self.bytes_total.saturating_sub(bytes);
-        let eta = if speed > 0 {
-            Some(remaining / speed)
-        } else {
-            None
-        };
+        let eta = remaining.checked_div(speed);
         let event = ProgressEvent {
             job_id: self.job_id.clone(),
             revision: self.revision.fetch_add(1, Ordering::SeqCst) + 1,

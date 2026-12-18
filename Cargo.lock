@@ -785,7 +785,6 @@ name = "kickdl-fixture"
 version = "0.2.0"
 dependencies = [
  "axum",
- "kickdl-core",
  "serde",
  "tokio",
 ]
