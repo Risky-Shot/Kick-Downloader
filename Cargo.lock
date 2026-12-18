@@ -833,7 +833,7 @@ dependencies = [
 
 [[package]]
 name = "kickdl"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "clap",
  "hex",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "kickdl-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -865,7 +865,7 @@ dependencies = [
 
 [[package]]
 name = "kickdl-downloader"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "fs2",
  "futures-util",
@@ -887,7 +887,7 @@ dependencies = [
 
 [[package]]
 name = "kickdl-fixture"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "axum",
  "serde",
@@ -896,7 +896,7 @@ dependencies = [
 
 [[package]]
 name = "kickdl-hls"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "hex",
  "kickdl-core",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "kickdl-media"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "hex",
  "kickdl-core",
@@ -922,7 +922,7 @@ dependencies = [
 
 [[package]]
 name = "kickdl-providers"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "async-trait",
  "axum",
@@ -936,7 +936,7 @@ dependencies = [
 
 [[package]]
 name = "kickdl-storage"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "kickdl-core",
  "rusqlite",
