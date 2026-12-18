@@ -206,9 +206,8 @@ pub async fn probe_media(ffprobe: &Path, path: &Path) -> Result<MediaInfo> {
                     .map(str::to_string);
                 if let Some(rate) = stream.get("sample_rate").and_then(|v| v.as_str()) {
                     if let Ok(sr) = rate.parse::<u64>() {
-                        if sr > 0 {
-                            audio_frame_duration_us = (1_024_000_000u64 / sr).max(1);
-                        }
+                        audio_frame_duration_us =
+                            1_024_000_000u64.checked_div(sr).unwrap_or(1).max(1);
                     }
                 }
             }
