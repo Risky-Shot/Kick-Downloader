@@ -1,0 +1,43 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/hls",
+    "crates/providers",
+    "crates/downloader",
+    "crates/storage",
+    "crates/media",
+    "crates/fixture",
+    "apps/cli",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "sync", "time", "process", "signal"] }
+tokio-util = "0.7"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+sha2 = "0.10"
+hex = "0.4"
+url = "2"
+async-trait = "0.1"
+clap = { version = "4", features = ["derive", "env"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+futures-util = "0.3"
+fs2 = "0.4"
+axum = "0.7"
+kickdl-core = { path = "crates/core" }
+kickdl-hls = { path = "crates/hls" }
+kickdl-providers = { path = "crates/providers" }
+kickdl-downloader = { path = "crates/downloader" }
+kickdl-storage = { path = "crates/storage" }
+kickdl-media = { path = "crates/media" }
+kickdl-fixture = { path = "crates/fixture" }

@@ -1,0 +1,29 @@
+[package]
+name = "kickdl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kickdl"
+path = "src/main.rs"
+
+[dependencies]
+kickdl-core.workspace = true
+kickdl-hls.workspace = true
+kickdl-providers.workspace = true
+kickdl-downloader.workspace = true
+kickdl-storage.workspace = true
+kickdl-media.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+kickdl-fixture.workspace = true
+sha2.workspace = true
+hex.workspace = true

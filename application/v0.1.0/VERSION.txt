@@ -1,0 +1,5 @@
+Kick Downloader prototype
+Version: 0.1.0
+Build date: 2026-12-18
+Platform: Windows x64
+Contents: kickdl-desktop.exe, kickdl.exe, serve_media.exe

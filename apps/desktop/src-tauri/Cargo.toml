@@ -1,0 +1,21 @@
+[package]
+name = "kickdl-desktop"
+version = "0.2.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Kick downloader Tauri desktop shell"
+
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time"] }
+
+[features]
+# Production builds embed the built frontend instead of loading devUrl.
+custom-protocol = ["tauri/custom-protocol"]

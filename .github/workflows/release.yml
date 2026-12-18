@@ -1,0 +1,130 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-portable:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve and check version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)"
+          package_version="$(grep -m1 '"version"' apps/desktop/package.json | sed -E 's/.*"version": "([^"]+)".*/\1/')"
+          tauri_version="$(grep -m1 '"version"' apps/desktop/src-tauri/tauri.conf.json | sed -E 's/.*"version": "([^"]+)".*/\1/')"
+          shell_version="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' apps/desktop/src-tauri/Cargo.toml | head -n 1)"
+          if [ -z "$version" ] || [ "$version" != "$package_version" ] || [ "$version" != "$tauri_version" ] || [ "$version" != "$shell_version" ]; then
+            echo "Version mismatch: Cargo.toml=$version package.json=$package_version tauri.conf.json=$tauri_version tauri Cargo.toml=$shell_version"
+            exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$version" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match workspace version v$version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build desktop frontend
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun test
+          bun run build
+
+      - name: Build release executables
+        shell: bash
+        run: |
+          cargo build --release --locked -p kickdl
+          cargo build --release --locked -p kickdl-fixture --example serve_media
+          cargo build --release --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --features custom-protocol
+
+      - name: Download and verify FFmpeg 8.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $url = "https://github.com/GyanD/codexffmpeg/releases/download/8.1/ffmpeg-8.1-full_build.zip"
+          Invoke-WebRequest -Uri $url -OutFile "ffmpeg-8.1-full_build.zip"
+          $expected = "587b1c37de29c5003d01cf65da10001bac43a58b88e61af0fc77c61daff04761"
+          $actual = (Get-FileHash "ffmpeg-8.1-full_build.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            Write-Error "FFmpeg archive checksum mismatch: $actual"
+            exit 1
+          }
+          Expand-Archive -Path "ffmpeg-8.1-full_build.zip" -DestinationPath "ffmpeg-dist" -Force
+          $ffmpeg = Get-ChildItem -Path "ffmpeg-dist" -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+          if (-not $ffmpeg) { Write-Error "ffmpeg.exe not found in archive"; exit 1 }
+          $ffprobe = Join-Path $ffmpeg.DirectoryName "ffprobe.exe"
+          if (-not (Test-Path $ffprobe)) { Write-Error "ffprobe.exe not found in archive"; exit 1 }
+          New-Item -ItemType Directory -Path "ffmpeg-bin" -Force | Out-Null
+          Copy-Item $ffmpeg.FullName "ffmpeg-bin/ffmpeg.exe" -Force
+          Copy-Item $ffprobe "ffmpeg-bin/ffprobe.exe" -Force
+
+      - name: Stage portable release folder
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          STAGE="release/KickDownloader-v${VERSION}-windows-x64"
+          mkdir -p "$STAGE"
+          cp target/release/kickdl.exe "$STAGE/"
+          cp target/release/examples/serve_media.exe "$STAGE/"
+          cp apps/desktop/src-tauri/target/release/kickdl-desktop.exe "$STAGE/"
+          cp ffmpeg-bin/ffmpeg.exe "$STAGE/"
+          cp ffmpeg-bin/ffprobe.exe "$STAGE/"
+          cp "application/v0.2.0/FFMPEG_LICENSE.txt" "$STAGE/"
+          cp "application/v0.2.0/FFMPEG_NOTICE.txt" "$STAGE/"
+          cp "application/v0.2.0/Start Kick Downloader.bat" "$STAGE/"
+          cp "application/v0.2.0/Start Fixture Server.bat" "$STAGE/"
+          cp docs/DESKTOP_GUIDE.md "$STAGE/README.md"
+          cp docs/CLI_GUIDE_FOR_AGENTS.md "$STAGE/CLI_GUIDE_FOR_AGENTS.md"
+          printf 'Version: %s\nBuild date: %s\nCommit: %s\n' \
+            "$VERSION" "$(date -u +%Y-%m-%d)" "$GITHUB_SHA" > "$STAGE/VERSION.txt"
+          (cd "$STAGE" && sha256sum kickdl-desktop.exe kickdl.exe serve_media.exe ffmpeg.exe ffprobe.exe > checksums.txt)
+          cp "$STAGE/checksums.txt" "release/KickDownloader-v${VERSION}-windows-x64.checksums.txt"
+
+      - name: Create zip archive
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "release/KickDownloader-v${{ steps.version.outputs.version }}-windows-x64" -DestinationPath "release/KickDownloader-v${{ steps.version.outputs.version }}-windows-x64.zip" -Force
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          TAG="v$VERSION"
+          ZIP="release/KickDownloader-v${VERSION}-windows-x64.zip"
+          CHECKSUMS="release/KickDownloader-v${VERSION}-windows-x64.checksums.txt"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" "$CHECKSUMS" --clobber
+          else
+            gh release create "$TAG" "$ZIP" "$CHECKSUMS" \
+              --title "Kick Downloader v$VERSION" \
+              --generate-notes
+          fi

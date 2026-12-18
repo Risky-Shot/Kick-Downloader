@@ -1,0 +1,15 @@
+/target
+exports/
+.kickdl/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+node_modules/
+dist/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+*.old
+/release/
+*.exe
+/.cloud-attachments/
+/.freebuff/

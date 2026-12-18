@@ -1,0 +1,14 @@
+FFmpeg and FFprobe notice
+
+This folder includes ffmpeg.exe and ffprobe.exe from FFmpeg 8.1-full_build
+(www.gyan.dev, build 8.1-full_build-www.gyan.dev, 2026-03). The build is a GPLv3
+build with libx264 (--enable-gpl --enable-version3).
+
+License: GNU General Public License version 3 or later. See FFMPEG_LICENSE.txt
+and https://www.gnu.org/licenses/gpl-3.0.html.
+
+FFmpeg source code: https://ffmpeg.org/download.html
+Build scripts and binaries: https://www.gyan.dev/ffmpeg/builds/
+
+The FFmpeg project is not affiliated with Kick Downloader. FFmpeg is included
+as a separate program. It is not linked into kickdl.exe or kickdl-desktop.exe.

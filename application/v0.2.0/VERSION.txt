@@ -1,0 +1,15 @@
+Version: 0.2.0
+Build date: 2026-12-18
+Changes:
+- Default trim mode is fast in the desktop app, Tauri shell, CLI and engine.
+- Bundle ffmpeg.exe and ffprobe.exe in this folder. kickdl.exe and serve_media.exe find them next to themselves before PATH.
+- Remove header card background, border and bottom padding; keep the background only on the navigation buttons.
+- Resolve public Kick VOD page links to their HLS recording playlist and metadata.
+- Support inspect, plan and selective download from VOD page links.
+- Fix quality labels to 720p/1080p and accept bare heights.
+- Return a clear kick_request_blocked error when Kick blocks metadata requests; do not bypass the block.
+- Use the app logo on the header, favicon and window icon, and show range start/end times on Queue cards.
+- Add an Open folder button on completed Queue cards and hide speed/ETA after completion.
+- Include saved outputs in the CLI list command so restored completed jobs show Open folder.
+- Start with an empty Source field, align Inspect with the inputs at 38 px, disable Encoder in fast trim mode, and skip encoder selection in the CLI for fast mode.
+- Simplify UI labels and tooltips, and focus the desktop Source screen on public Kick VOD links.
